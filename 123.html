@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>双城通勤</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;700;900&family=IBM+Plex+Mono:wght@400;700&display=swap');
+
+- { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+font-family: ‘Noto Serif SC’, serif;
+background: #080603;
+color: #e8dcc8;
+width: 100%;
+height: 100vh;
+overflow: hidden;
+position: relative;
+}
+
+body::before {
+content: ‘’;
+position: fixed; inset: 0;
+background-image: url(“data:image/svg+xml,%3Csvg xmlns=‘http://www.w3.org/2000/svg’ width=‘400’ height=‘400’%3E%3Cfilter id=‘n’%3E%3CfeTurbulence type=‘fractalNoise’ baseFrequency=‘0.65’ numOctaves=‘3’ stitchTiles=‘stitch’/%3E%3CfeColorMatrix type=‘saturate’ values=‘0’/%3E%3C/filter%3E%3Crect width=‘400’ height=‘400’ filter=‘url(%23n)’ opacity=‘0.08’/%3E%3C/svg%3E”);
+pointer-events: none;
+z-index: 1;
+}
+
+body::after {
+content: ‘’;
+position: fixed; inset: 0;
+background:
+radial-gradient(ellipse at 15% 15%, rgba(80,45,10,0.35) 0%, transparent 55%),
+radial-gradient(ellipse at 85% 85%, rgba(40,22,5,0.45) 0%, transparent 55%),
+radial-gradient(ellipse at 50% 50%, transparent 45%, rgba(0,0,0,0.28) 100%);
+pointer-events: none;
+z-index: 2;
+}
+
+#topbar {
+position: fixed;
+top: 0; left: 0; right: 0;
+z-index: 100;
+display: flex;
+align-items: center;
+justify-content: space-between;
+padding: 12px 40px;
+background: rgba(12,8,2,0.95);
+border-bottom: 2px solid rgba(220,60,20,0.35);
+}
+.tb-label {
+font-family: ‘IBM Plex Mono’, monospace;
+font-size: 11px;
+letter-spacing: 0.3em;
+color: #7a6a54;
+text-transform: uppercase;
+}
+.tb-time {
+font-family: ‘IBM Plex Mono’, monospace;
+font-size: 28px;
+font-weight: 700;
+color: #ff3311;
+letter-spacing: 0.1em;
+text-shadow: 0 0 20px rgba(255,51,17,0.6), 0 0 40px rgba(255,51,17,0.25);
+}
+.tb-right {
+font-family: ‘IBM Plex Mono’, monospace;
+font-size: 11px;
+color: #7a6a54;
+text-align: right;
+line-height: 1.6;
+}
+.tb-right strong { color: #ff3311; }
+
+.screen {
+position: fixed;
+top: 0; left: 0; right: 0; bottom: 0;
+padding: 80px 8vw 40px;
+display: flex;
+flex-direction: column;
+justify-content: center;
+opacity: 0;
+pointer-events: none;
+transition: opacity 0.6s ease;
+z-index: 10;
+}
+.screen.active { opacity: 1; pointer-events: all; }
+
+#flash {
+position: fixed; inset: 0;
+background: #ff3311;
+opacity: 0; pointer-events: none;
+z-index: 500;
+transition: opacity 0.1s;
+}
+#flash.go { opacity: 0.08; }
+
+.s0-clock {
+position: absolute;
+top: 50%; left: 50%;
+transform: translate(-50%, -60%);
+font-family: ‘IBM Plex Mono’, monospace;
+font-size: clamp(90px, 18vw, 180px);
+font-weight: 700;
+color: #ff3311;
+line-height: 1;
+letter-spacing: -0.02em;
+text-shadow: 0 0 60px rgba(255,51,17,0.35), 0 0 120px rgba(255,51,17,0.12);
+animation: blink 2.8s ease-in-out infinite;
+user-select: none;
+pointer-events: none;
+}
+@keyframes blink {
+0%,100%{opacity:1} 90%{opacity:1} 91%{opacity:0.2} 92%{opacity:1} 96%{opacity:1} 97%{opacity:0.45} 98%{opacity:1}
+}
+
+.s0-tag {
+position: absolute;
+font-family: ‘IBM Plex Mono’, monospace;
+font-size: 11px;
+letter-spacing: 0.4em;
+color: #ff3311;
+text-transform: uppercase;
+top: calc(50% - clamp(45px,9vw,90px) - 32px);
+left: 8vw;
+}
+
+.s0-bottom {
+position: relative;
+z-index: 20;
+margin-top: auto;
+padding-top: 32px;
+}
+
+.sline {
+font-size: clamp(16px, 2.4vw, 22px);
+line-height: 1.75;
+color: #e0d4bc;
+opacity: 0;
+transform: translateY(12px);
+transition: opacity 0.55s ease, transform 0.55s ease;
+}
+.sline.on { opacity: 1; transform: translateY(0); }
+.sline.red { color: #ff3311; font-weight: 700; }
+.sline.sm { font-size: 13px; color: #7a6a54; font-style: italic; margin-top: 4px; }
+
+.dep-row {
+display: flex;
+align-items: baseline;
+gap: 14px;
+margin-top: 30px;
+opacity: 0;
+transition: opacity 0.5s ease;
+}
+.dep-row.on { opacity: 1; }
+.dep-pre { font-family:‘IBM Plex Mono’,monospace; font-size:11px; letter-spacing:0.2em; color:#7a6a54; text-transform:uppercase; }
+.dep-num { font-family:‘IBM Plex Mono’,monospace; font-size:clamp(24px,4.5vw,38px); font-weight:700; color:#ff3311; text-shadow:0 0 14px rgba(255,51,17,0.4); }
+.dep-suf { font-size:12px; color:#7a6a54; }
+
+.start-btn {
+margin-top: 38px;
+background: none; border: none;
+border-bottom: 2px solid #ff3311;
+color: #ff3311;
+font-family: ‘Noto Serif SC’, serif;
+font-size: 17px; font-weight: 700;
+padding: 0 0 10px;
+cursor: pointer;
+letter-spacing: 0.22em;
+align-self: flex-start;
+transition: letter-spacing 0.3s;
+}
+.start-btn:hover { letter-spacing: 0.36em; }
+
+.q-tag { font-family:‘IBM Plex Mono’,monospace; font-size:10px; letter-spacing:0.4em; color:#ff3311; text-transform:uppercase; margin-bottom:18px; }
+.q-head { font-size:clamp(24px,4vw,42px); font-weight:900; line-height:1.2; color:#f0e6d2; margin-bottom:6px; }
+.q-note { font-size:13px; color:#7a6a54; margin-bottom:28px; font-style:italic; }
+
+.tbar-wrap { width:100%; height:4px; background:rgba(255,51,17,0.12); margin-bottom:4px; }
+.tbar { height:100%; background:#ff3311; width:100%; box-shadow:0 0 8px rgba(255,51,17,0.5); transition:width linear; }
+.tbar-cnt { font-family:‘IBM Plex Mono’,monospace; font-size:11px; font-weight:700; color:#ff3311; text-align:right; margin-bottom:20px; letter-spacing:0.1em; }
+
+.clist { display:flex; flex-direction:column; width:100%; }
+.cbtn {
+background: none; border: none;
+border-top: 1px solid rgba(224,212,188,0.12);
+color: #e0d4bc;
+font-family: ‘Noto Serif SC’, serif;
+padding: 16px 0; cursor: pointer;
+display: flex; justify-content:space-between; align-items:center;
+gap: 20px; text-align:left;
+transition: background 0.15s;
+}
+.cbtn:last-child { border-bottom: 1px solid rgba(224,212,188,0.12); }
+.cbtn:hover { background: rgba(255,51,17,0.06); }
+.cbtn:hover .cmain { color: #ff3311; }
+.cbtn.picked .cmain { color: #ff3311; }
+.cbtn.picked { background: rgba(255,51,17,0.08); }
+.cbtn.dead { opacity: 0.2; pointer-events: none; }
+.cbtn.dead.picked { opacity: 1; }
+.cmain { font-size:clamp(18px,2.8vw,26px); font-weight:700; color:#f0e6d2; transition:color 0.15s; }
+.cmeta { font-size:12px; color:#7a6a54; margin-top:3px; line-height:1.5; }
+.cstat { font-family:‘IBM Plex Mono’,monospace; font-size:13px; color:#ff3311; text-align:right; white-space:nowrap; flex-shrink:0; line-height:1.5; }
+
+.tob { display:none; margin-top:16px; padding:12px 0; border-top:1px solid rgba(255,51,17,0.25); font-size:14px; color:#ff3311; line-height:1.8; font-style:italic; }
+.tob strong { font-style:normal; }
+.tob.on { display:block; }
+
+.nbtn {
+margin-top:28px; background:none; border:none;
+border-bottom:1px solid rgba(224,212,188,0.35);
+color:rgba(224,212,188,0.6);
+font-family:‘IBM Plex Mono’,monospace; font-size:11px;
+letter-spacing:0.28em; text-transform:uppercase;
+padding:0 0 7px; cursor:pointer; display:none;
+align-self:flex-start;
+transition:color 0.2s, border-color 0.2s;
+}
+.nbtn.on { display:block; }
+.nbtn:hover { color:#e0d4bc; border-color:#e0d4bc; }
+
+.ck-lbl { font-family:‘IBM Plex Mono’,monospace; font-size:10px; letter-spacing:0.4em; color:#7a6a54; text-transform:uppercase; margin-bottom:12px; }
+.ck-time { font-family:‘IBM Plex Mono’,monospace; font-size:clamp(60px,14vw,130px); font-weight:700; color:#ff3311; line-height:1; letter-spacing:-0.02em; text-shadow:0 0 40px rgba(255,51,17,0.22); margin-bottom:32px; }
+.ev-list { display:flex; flex-direction:column; width:100%; max-width:520px; }
+.ev { display:flex; gap:24px; padding:11px 0; border-bottom:1px solid rgba(224,212,188,0.08); opacity:0; transform:translateX(-12px); transition:opacity 0.4s ease,transform 0.4s ease; font-size:15px; }
+.ev.on { opacity:1; transform:translateX(0); }
+.ev-t { font-family:‘IBM Plex Mono’,monospace; font-size:13px; font-weight:700; color:#ff3311; min-width:52px; flex-shrink:0; }
+.ev-d { color:#cec2aa; }
+.ck-total { margin-top:40px; opacity:0; transition:opacity 0.8s ease; }
+.ck-total.on { opacity:1; }
+.ck-total-n { font-family:‘IBM Plex Mono’,monospace; font-size:clamp(44px,9vw,80px); font-weight:700; color:#ff3311; text-shadow:0 0 24px rgba(255,51,17,0.3); }
+.ck-total-l { font-size:14px; color:#7a6a54; margin-top:5px; }
+
+.bill-h { font-size:clamp(28px,5vw,52px); font-weight:900; line-height:1.1; color:#f0e6d2; margin-bottom:6px; }
+.bill-sub { font-size:13px; color:#7a6a54; margin-bottom:36px; }
+.brows { width:100%; max-width:680px; }
+.brow { display:flex; justify-content:space-between; align-items:baseline; gap:20px; padding:12px 0; border-bottom:1px solid rgba(224,212,188,0.08); opacity:0; transform:translateY(8px); transition:opacity 0.5s ease,transform 0.5s ease; }
+.brow.on { opacity:1; transform:translateY(0); }
+.brow-l { font-size:14px; color:#a89880; flex:1; }
+.brow-v { font-family:‘IBM Plex Mono’,monospace; font-size:19px; font-weight:700; flex-shrink:0; }
+.brow-v.g { color:#44bb77; }
+.brow-v.b { color:#6699cc; }
+.btotal { display:flex; justify-content:space-between; align-items:baseline; gap:20px; padding:20px 0 0; max-width:680px; opacity:0; transition:opacity 0.8s ease; }
+.btotal.on { opacity:1; }
+.btotal-l { font-size:17px; font-weight:700; color:#f0e6d2; }
+.btotal-v { font-family:‘IBM Plex Mono’,monospace; font-size:clamp(32px,6vw,56px); font-weight:700; color:#ff3311; text-shadow:0 0 16px rgba(255,51,17,0.3); }
+.verdict { margin-top:22px; max-width:680px; font-size:clamp(15px,2vw,19px); color:#ff3311; font-weight:700; font-style:italic; line-height:1.5; opacity:0; transition:opacity 0.8s ease; padding-left:16px; border-left:3px solid #ff3311; }
+.verdict.on { opacity:1; }
+
+.yr-pre { font-size:14px; color:#7a6a54; margin-bottom:20px; line-height:1.8; }
+.yr-big { font-family:‘IBM Plex Mono’,monospace; font-size:clamp(80px,18vw,170px); font-weight:700; color:#ff3311; line-height:0.9; letter-spacing:-0.04em; text-shadow:0 0 50px rgba(255,51,17,0.2); }
+.yr-unit { font-family:‘IBM Plex Mono’,monospace; font-size:clamp(14px,2.2vw,22px); color:#7a6a54; letter-spacing:0.3em; text-transform:uppercase; margin:8px 0 6px; }
+.yr-eq { font-size:15px; color:#7a6a54; margin-bottom:52px; line-height:1.7; }
+.yr-eq strong { color:#e0d4bc; }
+.feel-q { font-size:clamp(17px,2.8vw,26px); font-weight:700; margin-bottom:18px; color:#f0e6d2; line-height:1.4; }
+.flist { display:flex; flex-direction:column; }
+.fbtn { background:none; border:none; border-top:1px solid rgba(224,212,188,0.1); color:#a89880; font-family:‘Noto Serif SC’,serif; font-size:clamp(14px,1.8vw,17px); padding:14px 0; cursor:pointer; text-align:left; letter-spacing:0.05em; transition:color 0.2s; }
+.fbtn:last-child { border-bottom:1px solid rgba(224,212,188,0.1); }
+.fbtn:hover { color:#f0e6d2; }
+
+.rv-tag { font-family:‘IBM Plex Mono’,monospace; font-size:10px; letter-spacing:0.4em; color:#ff3311; text-transform:uppercase; margin-bottom:26px; }
+.rv-main { font-size:clamp(19px,3.2vw,32px); font-weight:900; line-height:1.4; margin-bottom:40px; max-width:760px; color:#f0e6d2; }
+.rv-main span { color:#ff3311; }
+.rv-grid { display:flex; width:100%; max-width:760px; border-top:1px solid rgba(224,212,188,0.15); margin-bottom:36px; }
+.rv-cell { flex:1; padding:20px 20px 20px 0; border-right:1px solid rgba(224,212,188,0.1); }
+.rv-cell:last-child { border-right:none; padding-left:20px; padding-right:0; }
+.rv-cell:first-child { padding-left:0; }
+.rv-n { display:block; font-family:‘IBM Plex Mono’,monospace; font-size:clamp(24px,4.5vw,38px); font-weight:700; color:#ff3311; margin-bottom:5px; }
+.rv-l { font-size:12px; color:#7a6a54; line-height:1.5; }
+.rv-cmp { max-width:760px; border-top:1px solid rgba(224,212,188,0.15); padding-top:24px; margin-bottom:36px; }
+.rv-cmp-lbl { font-family:‘IBM Plex Mono’,monospace; font-size:10px; letter-spacing:0.28em; color:#7a6a54; text-transform:uppercase; margin-bottom:14px; }
+.rv-times { display:flex; align-items:baseline; gap:18px; }
+.rv-you { font-family:‘IBM Plex Mono’,monospace; font-size:clamp(22px,4vw,36px); font-weight:700; color:#7a6a54; }
+.rv-vs { font-family:‘IBM Plex Mono’,monospace; font-size:12px; color:rgba(224,212,188,0.2); }
+.rv-them { font-family:‘IBM Plex Mono’,monospace; font-size:clamp(38px,7.5vw,66px); font-weight:700; color:#ff3311; text-shadow:0 0 18px rgba(255,51,17,0.3); }
+.rv-sub { font-size:11px; color:#7a6a54; margin-top:3px; }
+.rv-btn { background:#ff3311; border:none; color:#0a0704; font-family:‘IBM Plex Mono’,monospace; font-size:12px; font-weight:700; letter-spacing:0.26em; text-transform:uppercase; padding:15px 36px; cursor:pointer; transition:opacity 0.2s; }
+
+/* 居中按钮容器 */
+.nbtn-center {
+display: none;
+margin-top: 28px;
+width: 100%;
+text-align: center;
+}
+.nbtn-center.on { display: block; }
+.nbtn.on-center {
+display: inline-block;
+align-self: unset;
+border-bottom: 1px solid rgba(224,212,188,0.35);
+color: rgba(224,212,188,0.7);
+font-size: 13px;
+padding: 8px 32px;
+letter-spacing: 0.28em;
+}
+.nbtn.on-center:hover { color: #e0d4bc; border-color: #e0d4bc; }
+
+/* 右侧按钮容器 */
+.nbtn-right {
+display: none;
+margin-top: 28px;
+width: 100%;
+text-align: right;
+}
+.nbtn-right.on { display: block; }
+.nbtn-right .nbtn {
+display: inline-block;
+align-self: unset;
+}
+
+/* S0 开始按钮居中在时钟正下方 */
+.s0-start-wrap {
+position: absolute;
+top: 50%;
+left: 50%;
+transform: translate(-50%, calc(clamp(45px,9vw,90px) + 32px));
+z-index: 20;
+text-align: center;
+opacity: 0;
+transition: opacity 0.5s ease;
+}
+.s0-start-wrap.on { opacity: 1; }
+.s0-start-wrap .start-btn {
+align-self: unset;
+margin-top: 0;
+}
+
+/* S4 背景亮化覆盖层 */
+#s4bg {
+position: fixed; inset: 0;
+background: #080603;
+opacity: 1;
+pointer-events: none;
+z-index: 9;
+transition: background 0.5s ease;
+}
+</style>
+
+</head>
+<body>
+
+<div id="topbar">
+  <span class="tb-label">你已停留</span>
+  <span class="tb-time" id="gtime">00:00</span>
+  <span class="tb-right">他们每天通勤平均 <strong>161</strong> 分钟</span>
+</div>
+
+<div id="flash"></div>
+<div id="s4bg"></div>
+
+<div class="screen active" id="s0">
+  <div class="s0-clock">05:45</div>
+  <div class="s0-tag">— 闹钟响了 —</div>
+  <div class="s0-bottom">
+    <div class="sline" id="sl1">你在北京工作，但你买不起北京的房子。</div>
+    <div class="sline" id="sl2">你住在别处，每天通勤进城。</div>
+    <div class="sline red" id="sl3">今天，你要做几个选择。</div>
+    <div class="sline sm" id="sl4">没有正确答案——他们也没有。</div>
+    <div class="dep-row" id="deprow">
+      <span class="dep-pre">距第一班快巴发车</span>
+      <span class="dep-num" id="depnum">--:--:--</span>
+      <span class="dep-suf">错过只能等或打车</span>
+    </div>
+  </div>
+  <!-- 开始按钮：居中在大时钟正下方 -->
+  <div class="s0-start-wrap" id="s0startwrap">
+    <button class="start-btn" onclick="startGame()">开始通勤 ——</button>
+  </div>
+</div>
+
+<div class="screen" id="s1a">
+  <div class="q-tag">第一关 / 住在哪里</div>
+  <div class="q-head">你在北京上班，<br>你选择住在——</div>
+  <div class="q-note">省下租金，还是省下时间？两者你都没法全要。</div>
+  <div class="tbar-wrap"><div class="tbar" id="tb1"></div></div>
+  <div class="tbar-cnt" id="tc1">15</div>
+  <div class="clist">
+    <button class="cbtn" id="cy1" onclick="pickCity('yanjiao')">
+      <div><div class="cmain">燕郊</div><div class="cmeta">廊坊市三河市 · 距北京约30km · 环京核心通勤区</div></div>
+      <div class="cstat">省租金<br>约 3,000元/月</div>
+    </button>
+    <button class="cbtn" id="cy2" onclick="pickCity('tianjin')">
+      <div><div class="cmain">天津</div><div class="cmeta">直辖市 · 距北京约120km · 高铁约30分钟</div></div>
+      <div class="cstat">省租金<br>约 5,500元/月</div>
+    </button>
+    <button class="cbtn" id="cy3" onclick="pickCity('baoding')">
+      <div><div class="cmain">保定</div><div class="cmeta">河北省 · 距北京约150km · 高铁约50分钟</div></div>
+      <div class="cstat">省租金<br>约 4,500元/月</div>
+    </button>
+  </div>
+  <div class="tob" id="tob1">你犹豫了太久，房东已经把房子租出去了。只能选最远的那个。<br><strong>现实里，他们也没有时间犹豫。</strong></div>
+  <div class="nbtn-center"><button class="nbtn on-center" id="nb1" onclick="goTransport()">出发 ——</button></div>
+</div>
+
+<div class="screen" id="s1b">
+  <div class="q-tag">第二关 / 怎么去上班</div>
+  <div class="q-head" id="th">你住在燕郊，<br>你怎么去北京？</div>
+  <div class="q-note">每一种方式，都有代价。</div>
+  <div class="tbar-wrap"><div class="tbar" id="tb2"></div></div>
+  <div class="tbar-cnt" id="tc2">15</div>
+  <div class="clist" id="tclist"></div>
+  <div class="tob" id="tob2">你还没决定，公交已经开走了。只能打车，今天又多花了一百块。<br><strong>在通勤路上，每一秒犹豫都有代价。</strong></div>
+  <div class="nbtn-center"><button class="nbtn on-center" id="nb2" onclick="goClock()">出发了 ——</button></div>
+</div>
+
+<div class="screen" id="s2">
+  <div class="ck-lbl" id="cklbl">燕郊 → 北京</div>
+  <div class="ck-time" id="cktime">05:45</div>
+  <div class="ev-list" id="evlist"></div>
+  <div class="ck-total" id="cktotal">
+    <div class="ck-total-n" id="cktotn">—</div>
+    <div class="ck-total-l">今天单程通勤时间</div>
+  </div>
+  <button class="nbtn" id="nb3" style="margin-top:28px" onclick="goBill()">算一笔账 ——</button>
+</div>
+
+<div class="screen" id="s3">
+  <div class="bill-h">你以为自己在省钱。</div>
+  <div class="bill-sub" id="bsub">住在燕郊的这个月——</div>
+  <div class="brows" id="brows"></div>
+  <div class="btotal" id="btotal">
+    <span class="btotal-l">实际净收益</span>
+    <span class="btotal-v" id="btotalv">—</span>
+  </div>
+  <div class="verdict" id="verdict">省下的房租，不够抵消通勤的代价。</div>
+  <div class="nbtn-right"><button class="nbtn" id="nb4" onclick="goYear()">一年后 ——</button></div>
+</div>
+
+<div class="screen" id="s4">
+  <div class="yr-pre">你已经这样通勤了一年。<br>这一年，你在路上花了——</div>
+  <div class="yr-big" id="yrn">0</div>
+  <div class="yr-unit">小时</div>
+  <div class="yr-eq">相当于 <strong id="yrdays">—</strong> 天，连续不睡觉</div>
+  <div class="feel-q">你后悔吗？</div>
+  <div class="flist">
+    <button class="fbtn" onclick="goReveal()">不后悔。工资确实更高。</button>
+    <button class="fbtn" onclick="goReveal()">有点后悔。太累了。</button>
+    <button class="fbtn" onclick="goReveal()">已经麻木了。</button>
+  </div>
+</div>
+
+<div class="screen" id="s5">
+  <div class="rv-tag">游戏结束 · 这是真实发生的</div>
+  <div class="rv-main">这不是虚构的故事。<br>京津冀有 <span>70万人</span>，每天真实地经历这一切。<br>他们没有"重新开始"的按钮。</div>
+  <div class="rv-grid">
+    <div class="rv-cell"><span class="rv-n">70万</span><span class="rv-l">京津冀跨城通勤人口</span></div>
+    <div class="rv-cell"><span class="rv-n">29%</span><span class="rv-l">北京极端通勤占比<br>全国均值仅12%</span></div>
+    <div class="rv-cell"><span class="rv-n">1.5%</span><span class="rv-l">城际通勤轨道覆盖率</span></div>
+  </div>
+  <div class="rv-cmp">
+    <div class="rv-cmp-lbl">你阅读本页面的时间 vs 他们每天通勤</div>
+    <div class="rv-times">
+      <div><div class="rv-you" id="rvyou">—</div><div class="rv-sub">你</div></div>
+      <div class="rv-vs">VS</div>
+      <div><div class="rv-them">161分钟</div><div class="rv-sub">石家庄通勤者单程均值</div></div>
+    </div>
+  </div>
+  <button class="rv-btn" onclick="goReport()">继续阅读完整报道 →</button>
+</div>
+
+<script>
+const S={city:null,transport:null,t0:Date.now(),ct:null};
+const D={
+  yanjiao:{name:'燕郊',mins:75,save:3000,
+    tr:[{id:'bus',lbl:'城际公交（818路等）',meta:'票价约5元，等车久，常晚点',cost:110,cstr:'110元/月'},
+        {id:'xbus',lbl:'定制快巴',meta:'票价约25元，座位有限，相对准时',cost:550,cstr:'550元/月'},
+        {id:'car',lbl:'私家车',meta:'油费+停车约60元/天，堵车严重',cost:1320,cstr:'1,320元/月'}],
+    defT:'car',
+    ev:[{t:'05:50',d:'出门，天还没亮'},{t:'06:12',d:'到站，等车……'},{t:'06:44',d:'终于上车了'},{t:'08:00',d:'进入北京'},{t:'08:32',d:'地铁换乘，人很多'},{t:'08:55',d:'打卡。晚了5分钟。'}]},
+  tianjin:{name:'天津',mins:125,save:5500,
+    tr:[{id:'hsr',lbl:'京津城际高铁',meta:'约30分钟车程，算接驳约2小时',cost:1199,cstr:'1,199元/月'},
+        {id:'pass',lbl:'高铁定期票',meta:'10-60次/30天，稍便宜',cost:900,cstr:'约900元/月'},
+        {id:'car2',lbl:'开车走高速',meta:'过路费+油费约150元/次',cost:3300,cstr:'3,300元/月'}],
+    defT:'car2',
+    ev:[{t:'05:40',d:'起床，天津的冬天很冷'},{t:'06:18',d:'出门，地铁去高铁站'},{t:'06:58',d:'赶上高铁，刚好'},{t:'07:28',d:'到北京南站'},{t:'08:12',d:'地铁换乘两次'},{t:'08:50',d:'到公司。准时。'}]},
+  baoding:{name:'保定',mins:97,save:4500,
+    tr:[{id:'hsr3',lbl:'高铁（保定东→北京西）',meta:'约50分钟，算接驳约1.5-2小时',cost:1320,cstr:'1,320元/月'},
+        {id:'bus3',lbl:'长途客车',meta:'约2小时，票价便宜但不稳定',cost:200,cstr:'200元/月'},
+        {id:'car3',lbl:'开车走高速',meta:'高速费+油费约120元/次',cost:2640,cstr:'2,640元/月'}],
+    defT:'car3',
+    ev:[{t:'05:28',d:'起床，比天津还早'},{t:'06:02',d:'出门，打车去高铁站'},{t:'06:45',d:'高铁发车'},{t:'07:36',d:'到北京西站'},{t:'08:22',d:'地铁转乘，换了两次'},{t:'09:02',d:'到公司。迟到了。'}]}
+};
+
+setInterval(()=>{
+  const s=Math.floor((Date.now()-S.t0)/1000);
+  document.getElementById('gtime').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+},500);
+
+(function(){
+  const el=document.getElementById('depnum');
+  function tick(){
+    const now=new Date(),dep=new Date(now);
+    dep.setHours(6,15,0,0);
+    if(dep<=now)dep.setDate(dep.getDate()+1);
+    const d=dep-now;
+    el.textContent=String(Math.floor(d/3600000)).padStart(2,'0')+':'+String(Math.floor(d%3600000/60000)).padStart(2,'0')+':'+String(Math.floor(d%60000/1000)).padStart(2,'0');
+  }
+  tick();setInterval(tick,1000);
+})();
+
+window.addEventListener('DOMContentLoaded',()=>{
+  ['sl1','sl2','sl3','sl4'].forEach((id,i)=>setTimeout(()=>document.getElementById(id).classList.add('on'),300+i*320));
+  setTimeout(()=>document.getElementById('deprow').classList.add('on'),1600);
+  setTimeout(()=>document.getElementById('s0startwrap').classList.add('on'),2200);
+});
+
+function flash(){const f=document.getElementById('flash');f.classList.add('go');setTimeout(()=>f.classList.remove('go'),150);}
+function show(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  flash();
+  // Reset s4 bg overlay unless entering s4
+  const bg=document.getElementById('s4bg');
+  if(id!=='s4'){bg.style.background='#080603';bg.style.opacity='1';}
+}
+function runTimer(bid,cid,secs,onEnd){
+  clearInterval(S.ct);
+  const bar=document.getElementById(bid),cnt=document.getElementById(cid);
+  let rem=secs;
+  bar.style.transition='none';bar.style.width='100%';
+  setTimeout(()=>{bar.style.transition=`width ${secs}s linear`;bar.style.width='0%';},40);
+  S.ct=setInterval(()=>{rem--;cnt.textContent=rem>0?rem:'——';if(rem<=0){clearInterval(S.ct);onEnd();}},1000);
+}
+
+function startGame(){show('s1a');setTimeout(()=>runTimer('tb1','tc1',15,timeoutCity),300);}
+
+function pickCity(c){
+  clearInterval(S.ct);S.city=c;
+  ['cy1','cy2','cy3'].forEach(id=>{const b=document.getElementById(id);b.classList.add('dead');b.disabled=true;});
+  const sel=document.getElementById({yanjiao:'cy1',tianjin:'cy2',baoding:'cy3'}[c]);
+  sel.classList.remove('dead');sel.classList.add('picked');
+  document.getElementById('nb1').parentElement.classList.add('on');
+}
+function timeoutCity(){
+  S.city='baoding';
+  ['cy1','cy2','cy3'].forEach(id=>{const b=document.getElementById(id);b.classList.add('dead');b.disabled=true;});
+  const sel=document.getElementById('cy3');sel.classList.remove('dead');sel.classList.add('picked');
+  document.getElementById('tob1').classList.add('on');
+  setTimeout(()=>document.getElementById('nb1').parentElement.classList.add('on'),700);
+}
+
+function goTransport(){
+  const d=D[S.city];
+  document.getElementById('th').innerHTML=`你住在${d.name}，<br>你怎么去北京？`;
+  const c=document.getElementById('tclist');c.innerHTML='';
+  d.tr.forEach(t=>{c.innerHTML+=`<button class="cbtn" onclick="pickTransport('${t.id}')"><div><div class="cmain">${t.lbl}</div><div class="cmeta">${t.meta}</div></div><div class="cstat">每月约<br>${t.cstr}</div></button>`;});
+  show('s1b');setTimeout(()=>runTimer('tb2','tc2',15,timeoutTransport),300);
+}
+function pickTransport(id){
+  clearInterval(S.ct);S.transport=id;
+  document.querySelectorAll('#tclist .cbtn').forEach(b=>{b.classList.add('dead');b.disabled=true;if(b.getAttribute('onclick').includes(`'${id}'`)){b.classList.remove('dead');b.classList.add('picked');}});
+  document.getElementById('nb2').parentElement.classList.add('on');
+}
+function timeoutTransport(){
+  const d=D[S.city];S.transport=d.defT;
+  document.querySelectorAll('#tclist .cbtn').forEach(b=>{b.classList.add('dead');b.disabled=true;});
+  document.getElementById('tob2').classList.add('on');
+  setTimeout(()=>document.getElementById('nb2').parentElement.classList.add('on'),700);
+}
+
+function goClock(){
+  const d=D[S.city];
+  document.getElementById('cklbl').textContent=d.name+' → 北京';
+  const el=document.getElementById('evlist');el.innerHTML='';
+  d.ev.forEach(e=>{el.innerHTML+=`<div class="ev" data-t="${e.t}"><span class="ev-t">${e.t}</span><span class="ev-d">${e.d}</span></div>`;});
+  show('s2');
+  const ck=document.getElementById('cktime'),lines=[...el.querySelectorAll('.ev')];
+  let i=0;
+  function next(){if(i<lines.length){lines[i].classList.add('on');ck.textContent=lines[i].dataset.t;i++;setTimeout(next,860);}else{document.getElementById('cktotn').textContent=d.mins+' 分钟';document.getElementById('cktotal').classList.add('on');document.getElementById('nb3').classList.add('on');}}
+  setTimeout(next,600);
+}
+
+function goBill(){
+  const d=D[S.city],opt=d.tr.find(t=>t.id===S.transport)||d.tr[0];
+  document.getElementById('bsub').textContent='住在'+d.name+'的这个月——';
+  const wage=66519/12/22/8,tc=Math.round((d.mins*2)/60*wage*22);
+  const rows=[{l:'省下的租金（对比北京同等住房）',v:'+'+d.save.toLocaleString()+'元',cls:'g'},{l:'交通费（按所选方式）',v:'-'+opt.cost.toLocaleString()+'元',cls:'b'},{l:'通勤时间成本折算（工资率）',v:'-'+tc.toLocaleString()+'元',cls:'b'},{l:'睡眠损耗保守估算',v:'-500元',cls:'b'}];
+  const net=d.save-opt.cost-tc-500;
+  const bc=document.getElementById('brows');bc.innerHTML='';
+  rows.forEach((r,i)=>{bc.innerHTML+=`<div class="brow" id="br${i}"><span class="brow-l">${r.l}</span><span class="brow-v ${r.cls}">${r.v}</span></div>`;});
+  show('s3');
+  rows.forEach((_,i)=>setTimeout(()=>document.getElementById('br'+i).classList.add('on'),300+i*460));
+  setTimeout(()=>{const tv=document.getElementById('btotalv');tv.textContent=(net>0?'+':'')+net.toLocaleString()+'元';tv.style.color=net<0?'#ff3311':'#44bb77';document.getElementById('btotal').classList.add('on');},300+rows.length*460+160);
+  setTimeout(()=>{document.getElementById('verdict').classList.add('on');document.getElementById('nb4').parentElement.classList.add('on');},300+rows.length*460+860);
+}
+
+function goYear(){
+  const d=D[S.city],hrs=Math.round(d.mins*2*250/60),days=Math.round(hrs/24);
+  document.getElementById('yrdays').textContent=days;
+  show('s4');
+  // 背景逐渐变亮：随时间从极暗到稍亮
+  const bg=document.getElementById('s4bg');
+  bg.style.opacity='1';
+  const totalMs=hrs*28; // 同步数字滚动时长
+  const steps=60;
+  let step2=0;
+  const brighten=setInterval(()=>{
+    step2++;
+    const prog=step2/steps; // 0→1
+    // 从 #080603 逐渐亮到 #2a1e10
+    const r=Math.round(8+prog*34);
+    const g=Math.round(6+prog*24);
+    const b=Math.round(3+prog*10);
+    bg.style.background=`rgb(${r},${g},${b})`;
+    if(step2>=steps)clearInterval(brighten);
+  }, totalMs/steps);
+  let cur=0;const step=Math.ceil(hrs/55),el=document.getElementById('yrn');
+  const iv=setInterval(()=>{cur=Math.min(cur+step,hrs);el.textContent=cur;if(cur>=hrs)clearInterval(iv);},28);
+}
+
+function goReveal(){
+  show('s5');
+  const s=Math.floor((Date.now()-S.t0)/1000),m=Math.floor(s/60),ss=s%60;
+  document.getElementById('rvyou').textContent=m>0?m+'分'+ss+'秒':ss+'秒';
+}
+
+function goReport(){
+  alert('跳转至完整报道\n（程序员：替换为 Readymag 下一 section 链接）');
+}
+</script>
+
+</body>
+</html>
